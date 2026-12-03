@@ -1,0 +1,634 @@
+
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Operação Favela</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#101820;color:white;font-family:Arial;overflow:hidden;touch-action:none}
+canvas{display:block;width:100vw;height:100dvh}
+#hud{position:fixed;inset:0;pointer-events:none}
+.panel{background:#101820dd;border:1px solid #ffffff44;border-radius:10px;padding:9px}
+#top{position:absolute;top:8px;left:8px;right:8px;display:flex;justify-content:space-between;font-size:12px;gap:8px}
+#healthbar{height:8px;background:#555;border-radius:8px;margin-top:4px;overflow:hidden}
+#healthfill{height:100%;background:#36d17c;width:100%}
+#cross{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);font-size:25px}
+#bottom{position:absolute;bottom:15px;left:10px;right:10px;display:flex;justify-content:space-between;align-items:end}
+#stick{width:120px;height:120px;border:2px solid #ffffff88;background:#ffffff20;border-radius:50%;position:relative;pointer-events:auto}
+#knob{width:46px;height:46px;border-radius:50%;background:#ffffff99;position:absolute;left:35px;top:35px}
+#buttons{display:grid;grid-template-columns:repeat(2,70px);gap:7px;pointer-events:auto}
+button{background:#1b3545;color:white;border:1px solid #ffffff77;border-radius:10px;padding:12px 5px;font-weight:bold;min-height:45px}
+#menu,#down{position:fixed;inset:0;background:#101820f5;display:flex;justify-content:center;align-items:center;padding:20px;z-index:5}
+.card{background:#1b2934;padding:22px;border-radius:16px;width:100%;max-width:420px}
+#start{width:100%;background:#167a54;margin-top:12px}
+#log{position:absolute;top:105px;left:10px;font-size:12px;text-shadow:1px 1px black}
+#commands{display:none;position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:4;background:#101820;padding:12px;border-radius:12px;grid-template-columns:1fr 1fr;gap:7px;pointer-events:auto;width:90%;max-width:300px}
+#down{display:none;text-align:center}
+</style>
+</head>
+<body>
+
+<canvas id="game"></canvas>
+
+<div id="hud">
+ <div id="top">
+  <div class="panel">
+   <b id="team">ESQUADRÃO</b><br>
+   Vida: <span id="hp">100</span><br>
+   <div id="healthbar"><div id="healthfill"></div></div>
+   Colete: <span id="armor">50</span><br>
+   Munição: <span id="ammo">12/60</span><br>
+   Integrantes: <span id="members">4</span>
+  </div>
+  <div class="panel">
+   OPERAÇÃO FAVELA<br>
+   <b style="color:#ff7777">HARD FIXO</b><br>
+   Modo offline
+  </div>
+ </div>
+
+ <div id="cross">+</div>
+ <div id="log"></div>
+
+ <div id="bottom">
+  <div id="stick"><div id="knob"></div></div>
+  <div id="buttons">
+   <button id="fire">ATIRAR</button>
+   <button id="aim">MIRA</button>
+   <button id="reload">RECARREGAR</button>
+   <button id="med">KIT MÉDICO</button>
+   <button id="cmd">COMANDOS</button>
+   <button id="switch">TROCAR</button>
+  </div>
+ </div>
+</div>
+
+<div id="commands">
+ <button data-cmd="follow">Acompanhar</button>
+ <button data-cmd="hold">Manter posição</button>
+ <button data-cmd="advance">Avançar</button>
+ <button data-cmd="regroup">Reagrupar</button>
+ <button data-cmd="protect">Proteger objetivo</button>
+ <button data-cmd="close">Fechar</button>
+</div>
+
+<div id="down">
+ <div class="card">
+  <h2>PERSONAGEM CAÍDO</h2>
+  <p>Aguardando atendimento médico...</p>
+  <h1 id="timer">20</h1>
+  <p>Se não for socorrido, será eliminado.</p>
+ </div>
+</div>
+
+<div id="menu">
+ <div class="card">
+  <h1>OPERAÇÃO FAVELA</h1>
+  <p>Protótipo FPS para celular. Escolha seu esquadrão.</p>
+  <button id="police">POLICIAL</button>
+  <button id="rival">EQUIPE RIVAL</button>
+  <p>Joystick esquerdo: andar.<br>
+  Arraste o lado direito: olhar.<br>
+  Use os botões para jogar.</p>
+  <button id="start">INICIAR PARTIDA</button>
+ </div>
+</div>
+
+<script>
+const canvas=document.getElementById("game");
+const ctx=canvas.getContext("2d");
+
+let W,H;
+function resize(){
+ W=canvas.width=innerWidth;
+ H=canvas.height=innerHeight;
+}
+resize();
+onresize=resize;
+
+let team="POLICIAL";
+let running=false;
+let yaw=0;
+let player;
+let allies=[];
+let enemies=[];
+let walls=[];
+let map=[];
+let ammo=12;
+let reserve=60;
+let hp=100;
+let armor=50;
+let command="follow";
+let stickX=0,stickY=0;
+let fireHeld=false;
+let aiming=false;
+let downTimer=20;
+let last=0;
+
+const $=id=>document.getElementById(id);
+const rand=(a,b)=>a+Math.random()*(b-a);
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+
+function log(t){$("log").textContent=t}
+
+function buildMap(){
+ const size=18;
+ map=Array.from({length:size},(_,y)=>
+  Array.from({length:size},(_,x)=>
+   x===0||y===0||x===size-1||y===size-1?1:0
+  )
+ );
+
+ for(let y=2;y<16;y+=4){
+  for(let x=2;x<16;x+=4){
+   for(let yy=y;yy<y+2;yy++)
+    for(let xx=x;xx<x+2;xx++)
+     map[yy][xx]=1;
+  }
+ }
+
+ for(let x=1;x<17;x++){
+  map[4][x]=0;
+  map[9][x]=0;
+  map[14][x]=0;
+ }
+
+ for(let y=1;y<17;y++){
+  map[y][4]=0;
+  map[y][9]=0;
+  map[y][14]=0;
+ }
+}
+
+function clearAt(x,y){
+ return map[Math.floor(y)]?.[Math.floor(x)]===0;
+}
+
+function actor(x,y,enemy=false){
+ return {
+  x,y,hp:100,armor:25,
+  alive:true,down:false,
+  enemy,fireCd:rand(.3,1)
+ };
+}
+
+function startGame(){
+ buildMap();
+
+ player=actor(2.5,2.5);
+ allies=[
+  player,
+  actor(3,2.5),
+  actor(2.5,3),
+  actor(3.5,3.5)
+ ];
+
+ enemies=[
+  actor(15,15,true),
+  actor(14,15,true),
+  actor(15,14,true),
+  actor(12,12,true),
+  actor(9,15,true)
+ ];
+
+ ammo=12;
+ reserve=60;
+ hp=100;
+ armor=50;
+ yaw=0;
+ running=true;
+
+ $("menu").style.display="none";
+ $("down").style.display="none";
+
+ log("Partida iniciada. Dificuldade HARD.");
+ updateHUD();
+}
+
+function move(a,dx,dy){
+ if(clearAt(a.x+dx,a.y))a.x+=dx;
+ if(clearAt(a.x,a.y+dy))a.y+=dy;
+}
+
+function updateHUD(){
+ $("hp").textContent=Math.max(0,Math.ceil(player.hp));
+ $("armor").textContent=Math.ceil(player.armor);
+ $("ammo").textContent=ammo+"/"+reserve;
+ $("members").textContent=allies.filter(a=>a.alive).length;
+ $("team").textContent=team;
+ $("healthfill").style.width=player.hp+"%";
+}
+
+function castRay(angle){
+ let d=0;
+ while(d<22){
+  d+=.04;
+  let x=player.x+Math.cos(angle)*d;
+  let y=player.y+Math.sin(angle)*d;
+
+  if(map[Math.floor(y)]?.[Math.floor(x)])
+   return d;
+ }
+ return 22;
+}
+
+function render(){
+ if(!running)return;
+
+ ctx.fillStyle="#71828a";
+ ctx.fillRect(0,0,W,H/2);
+
+ ctx.fillStyle="#343c3d";
+ ctx.fillRect(0,H/2,W,H/2);
+
+ const fov=aiming?Math.PI/3:Math.PI/2.45;
+ const cols=Math.ceil(W/3);
+ const cw=W/cols;
+ let zbuf=[];
+
+ for(let i=0;i<cols;i++){
+  let angle=yaw+(i/cols-.5)*fov;
+  let d=castRay(angle);
+  d*=Math.cos(angle-yaw);
+  zbuf[i]=d;
+
+  let h=Math.min(H,H/(d*.78));
+  let shade=clamp(210-d*11,45,190);
+
+  ctx.fillStyle=`rgb(${shade*.78},${shade*.82},${shade*.8})`;
+  ctx.fillRect(i*cw,(H-h)/2,cw+1,h);
+ }
+
+ let actors=[...enemies,...allies.filter(a=>a!==player&&a.alive)];
+ actors.sort((a,b)=>
+  Math.hypot(b.x-player.x,b.y-player.y)-
+  Math.hypot(a.x-player.x,a.y-player.y)
+ );
+
+ for(let a of actors){
+  if(!a.alive)continue;
+
+  let dx=a.x-player.x;
+  let dy=a.y-player.y;
+  let d=Math.hypot(dx,dy);
+  let angle=Math.atan2(dy,dx)-yaw;
+
+  while(angle>Math.PI)angle-=Math.PI*2;
+  while(angle< -Math.PI)angle+=Math.PI*2;
+
+  if(Math.abs(angle)>fov*.65)continue;
+
+  let sx=W/2+Math.tan(angle)/Math.tan(fov/2)*W/2;
+  let idx=clamp(Math.floor(sx/cw),0,cols-1);
+
+  if(d>zbuf[idx]+.2)continue;
+
+  let size=clamp(H/(d*.9),8,H*.65);
+  let sy=H/2+size*.1;
+
+  ctx.fillStyle=a.enemy?"#a9443d":"#3f8d77";
+  ctx.fillRect(sx-size*.22,sy-size*.75,size*.44,size*.75);
+
+  ctx.fillStyle="#d8b69b";
+  ctx.beginPath();
+  ctx.arc(sx,sy-size*.83,size*.16,0,Math.PI*2);
+  ctx.fill();
+ }
+
+ // Arma do jogador
+ ctx.fillStyle="#172027";
+ ctx.fillRect(W*.68,H*.78,W*.22,H*.22);
+ ctx.fillStyle="#4b555b";
+ ctx.fillRect(W*.75,H*.73,W*.12,H*.13);
+}
+
+function lineOfSight(a,b){
+ let d=Math.hypot(b.x-a.x,b.y-a.y);
+ let n=Math.ceil(d*10);
+
+ for(let i=1;i<n;i++){
+  let x=a.x+(b.x-a.x)*i/n;
+  let y=a.y+(b.y-a.y)*i/n;
+  if(map[Math.floor(y)]?.[Math.floor(x)])return false;
+ }
+ return true;
+}
+
+function damage(a,n){
+ if(!a.alive||a.down)return;
+
+ let absorbed=Math.min(a.armor,n*.55);
+ a.armor-=absorbed;
+ a.hp-=n-absorbed;
+
+ if(a.hp<=0)knockDown(a);
+}
+
+function knockDown(a){
+ a.hp=0;
+ a.down=true;
+
+ if(a===player){
+  downTimer=20;
+  $("down").style.display="flex";
+  log("Você caiu! Aguarde atendimento.");
+ }else{
+  log("Um integrante foi incapacitado.");
+ }
+}
+
+function eliminatePlayer(){
+ player.alive=false;
+ player.down=false;
+ $("down").style.display="none";
+
+ let next=allies.find(a=>a.alive&&!a.down&&a!==player);
+
+ if(next){
+  player=next;
+  log("Personagem perdido. Você assumiu outro integrante.");
+ }else{
+  running=false;
+  log("Esquadrão eliminado. Fim da partida.");
+  $("menu").style.display="flex";
+ }
+ updateHUD();
+}
+
+function revive(){
+ player.down=false;
+ player.hp=70;
+ $("down").style.display="none";
+ log("Atendimento concluído.");
+ updateHUD();
+}
+
+function shoot(){
+ if(!running||player.down)return;
+
+ if(ammo<=0){
+  log("Sem munição. Recarregue.");
+  return;
+ }
+
+ ammo--;
+
+ let target=null;
+ let best=.12;
+
+ for(let e of enemies){
+  if(!e.alive)continue;
+
+  let dx=e.x-player.x;
+  let dy=e.y-player.y;
+  let d=Math.hypot(dx,dy);
+  let angle=Math.atan2(dy,dx)-yaw;
+
+  while(angle>Math.PI)angle-=Math.PI*2;
+  while(angle< -Math.PI)angle+=Math.PI*2;
+
+  if(Math.abs(angle)<best&&d<12&&lineOfSight(player,e)){
+   best=Math.abs(angle);
+   target=e;
+  }
+ }
+
+ if(target){
+  target.hp-=34;
+  if(target.hp<=0)target.alive=false;
+  log("Disparo acertou um adversário.");
+ }else{
+  log("Disparo efetuado.");
+ }
+
+ updateHUD();
+}
+
+function reload(){
+ if(ammo===12||reserve<=0)return;
+
+ let n=Math.min(12-ammo,reserve);
+ ammo+=n;
+ reserve-=n;
+
+ updateHUD();
+ log("Arma recarregada.");
+}
+
+function useMed(){
+ player.hp=clamp(player.hp+40,0,100);
+ updateHUD();
+ log("Kit médico utilizado.");
+}
+
+function switchPlayer(){
+ let candidates=allies.filter(a=>a.alive&&!a.down);
+ if(candidates.length>1){
+  let i=candidates.indexOf(player);
+  player=candidates[(i+1)%candidates.length];
+  updateHUD();
+  log("Personagem alterado.");
+ }
+}
+
+function update(dt){
+ if(!running)return;
+
+ if(player.down){
+  downTimer-=dt;
+  $("timer").textContent=Math.max(0,Math.ceil(downTimer));
+
+  if(downTimer<=0)eliminatePlayer();
+
+  return;
+ }
+
+ const m=Math.hypot(stickX,stickY);
+
+ if(m>.08){
+  let f=stickY/m;
+  let side=stickX/m;
+  let speed=2.4*dt;
+
+  move(player,
+   (Math.cos(yaw)*f-Math.sin(yaw)*side)*speed,
+   (Math.sin(yaw)*f+Math.cos(yaw)*side)*speed
+  );
+ }
+
+ // Aliados acompanham o jogador ou permanecem no lugar
+ allies.forEach((a,i)=>{
+  if(a===player||!a.alive||a.down)return;
+
+  if(command==="hold")return;
+
+  let tx=player.x+Math.cos(i*1.7+yaw)*1.2;
+  let ty=player.y+Math.sin(i*1.7+yaw)*1.2;
+
+  if(command==="advance"){
+   tx=player.x+Math.cos(yaw)*2;
+   ty=player.y+Math.sin(yaw)*2;
+  }
+
+  let dx=tx-a.x;
+  let dy=ty-a.y;
+  let d=Math.hypot(dx,dy);
+
+  if(d>.5){
+   move(a,dx/d*dt*1.25,dy/d*dt*1.25);
+  }
+ });
+
+ // Bots adversários se movimentam e atacam
+ enemies.forEach(e=>{
+  if(!e.alive)return;
+
+  e.fireCd-=dt;
+
+  let dx=player.x-e.x;
+  let dy=player.y-e.y;
+  let d=Math.hypot(dx,dy);
+
+  if(d>2.5){
+   move(e,dx/d*dt*.75,dy/d*dt*.75);
+  }
+
+  if(d<1.4){
+   move(e,-dx/d*dt*.45,-dy/d*dt*.45);
+  }
+
+  if(d<8&&e.fireCd<=0&&lineOfSight(e,player)){
+   damage(player,rand(7,14));
+   e.fireCd=rand(.45,.9);
+  }
+ });
+
+ updateHUD();
+}
+
+// Controles de movimentação
+const stick=$("stick");
+const knob=$("knob");
+
+let stickActive=false;
+let lookId=null;
+let lastX=0;
+
+stick.addEventListener("pointerdown",e=>{
+ stickActive=true;
+ stick.setPointerCapture(e.pointerId);
+ moveStick(e);
+});
+
+stick.addEventListener("pointermove",e=>{
+ if(stickActive)moveStick(e);
+});
+
+function moveStick(e){
+ let r=stick.getBoundingClientRect();
+
+ let dx=e.clientX-(r.left+r.width/2);
+ let dy=e.clientY-(r.top+r.height/2);
+
+ let max=40;
+ let d=Math.hypot(dx,dy);
+
+ if(d>max){
+  dx=dx/d*max;
+  dy=dy/d*max;
+ }
+
+ stickX=dx/max;
+ stickY=dy/max;
+
+ knob.style.transform=`translate(${dx}px,${dy}px)`;
+}
+
+function stopStick(){
+ stickActive=false;
+ stickX=stickY=0;
+ knob.style.transform="translate(0,0)";
+}
+
+stick.addEventListener("pointerup",stopStick);
+stick.addEventListener("pointercancel",stopStick);
+
+// Câmera: arraste o lado direito
+canvas.addEventListener("pointerdown",e=>{
+ if(e.clientX>innerWidth*.42){
+  lookId=e.pointerId;
+  lastX=e.clientX;
+  canvas.setPointerCapture(e.pointerId);
+ }
+});
+
+canvas.addEventListener("pointermove",e=>{
+ if(e.pointerId===lookId){
+  yaw+=(e.clientX-lastX)*.006;
+  lastX=e.clientX;
+ }
+});
+
+canvas.addEventListener("pointerup",e=>{
+ if(e.pointerId===lookId)lookId=null;
+});
+
+// Botões
+$("fire").addEventListener("pointerdown",e=>{
+ e.preventDefault();
+ shoot();
+});
+
+$("reload").onclick=reload;
+$("med").onclick=useMed;
+$("switch").onclick=switchPlayer;
+
+$("aim").onclick=()=>{
+ aiming=!aiming;
+ $("aim").textContent=aiming?"SAIR MIRA":"MIRA";
+};
+
+$("cmd").onclick=()=>{
+ $("commands").style.display="grid";
+};
+
+document.querySelectorAll("#commands button").forEach(b=>{
+ b.onclick=()=>{
+  if(b.dataset.cmd==="close"){
+   $("commands").style.display="none";
+   return;
+  }
+
+  command=b.dataset.cmd;
+  $("commands").style.display="none";
+  log("Comando: "+b.textContent);
+ };
+});
+
+$("police").onclick=()=>{
+ team="POLICIAL";
+};
+
+$("rival").onclick=()=>{
+ team="EQUIPE RIVAL";
+};
+
+$("start").onclick=startGame;
+
+// Loop principal
+function loop(t){
+ let dt=Math.min(.05,(t-last)/1000||0);
+ last=t;
+
+ update(dt);
+ render();
+
+ requestAnimationFrame(loop);
+}
+
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
