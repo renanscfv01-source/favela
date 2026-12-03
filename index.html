@@ -1,0 +1,828 @@
+
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#101820">
+<title>Operação Favela V2</title>
+
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#101820;color:white;font-family:Arial;touch-action:none}
+#game{display:block;width:100vw;height:100dvh}
+#hud{position:fixed;inset:0;pointer-events:none}
+.panel{background:#101820cc;border:1px solid #ffffff35;border-radius:10px;padding:8px 10px}
+#top{position:absolute;top:env(safe-area-inset-top,8px);left:8px;right:8px;display:flex;justify-content:space-between;gap:8px;font-size:12px}
+#status{min-width:150px;line-height:1.5}
+#mission{text-align:right;max-width:48%;line-height:1.4}
+#healthbar{height:8px;background:#555;border-radius:8px;overflow:hidden;margin-top:3px}
+#healthfill{height:100%;width:100%;background:#36d17c}
+#cross{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);font-size:24px}
+#bottom{position:absolute;inset:0;pointer-events:none}
+#stick{position:absolute;left:3.5%;bottom:7%;width:clamp(86px,17vh,132px);height:clamp(86px,17vh,132px);border-radius:50%;background:#ffffff20;border:2px solid #ffffff80;pointer-events:auto;touch-action:none}
+#knob{width:38%;height:38%;border-radius:50%;background:#ffffff99;position:absolute;left:31%;top:31%}
+#buttons{position:absolute;inset:0;pointer-events:none}
+.hudbtn{position:absolute;display:flex;align-items:center;justify-content:center;text-align:center;border:2px solid #ffffff80;background:#17232d99;color:white;border-radius:50%;font-weight:bold;padding:5px;pointer-events:auto;touch-action:manipulation}
+.hudbtn:active,.hudbtn.active{background:#3b657acc;border-color:#ffe16b}
+#fire{left:3%;top:13%;width:clamp(76px,16vh,126px);height:clamp(76px,16vh,126px)}
+#aim{right:15%;top:10%;width:clamp(54px,11vh,86px);height:clamp(54px,11vh,86px)}
+#reload{right:4%;top:37%;width:clamp(48px,9vh,72px);height:clamp(48px,9vh,72px)}
+#med{right:4%;bottom:7%;width:clamp(48px,9vh,72px);height:clamp(48px,9vh,72px)}
+#cmd{right:17%;bottom:5%;width:clamp(52px,10vh,78px);height:clamp(52px,10vh,78px)}
+#switch{right:17%;top:38%;width:clamp(48px,9vh,72px);height:clamp(48px,9vh,72px)}
+#jump{right:4%;top:10%;width:clamp(48px,9vh,72px);height:clamp(48px,9vh,72px)}
+#crouch{right:27%;bottom:7%;width:clamp(48px,9vh,72px);height:clamp(48px,9vh,72px)}
+#prone{right:27%;top:38%;width:clamp(48px,9vh,72px);height:clamp(48px,9vh,72px)}
+#menu{position:fixed;inset:0;background:linear-gradient(#07121ddd,#101820f2);display:flex;align-items:center;justify-content:center;padding:20px;z-index:5}
+#menu .card{width:min(440px,100%);background:#1b2934;border:1px solid #ffffff35;border-radius:18px;padding:20px;max-height:92dvh;overflow:auto}
+h1{font-size:25px;margin:0 0 6px}
+p{color:#d0d8de;font-size:13px;line-height:1.45}
+.choice{display:flex;gap:8px;margin:12px 0}
+.choice button{flex:1}
+button{background:#1b3545;color:white;border:1px solid #ffffff77;border-radius:10px;padding:12px;touch-action:manipulation}
+#start{width:100%;background:#167a54;margin-top:12px;font-size:15px}
+#log{position:absolute;left:10px;top:105px;max-width:65%;font-size:11px;text-shadow:0 1px 3px #000}
+#down{display:none;position:fixed;inset:0;background:#180909b8;z-index:4;align-items:center;justify-content:center;text-align:center;padding:25px}
+#down .panel{max-width:340px;font-size:15px;line-height:1.5}
+#commands{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);display:none;z-index:3;pointer-events:auto;width:min(300px,90vw);grid-template-columns:1fr 1fr;gap:8px;background:#101820ee;padding:12px;border-radius:14px}
+.small{font-size:11px;color:#b9c7d0}
+
+@media screen and (orientation:landscape) and (max-height:600px){
+ #top{top:6px;left:8px;right:8px}
+ #status{font-size:10px;padding:6px 8px;min-width:125px}
+ #mission{font-size:10px;padding:6px 8px;max-width:42%}
+ #healthbar{height:6px}
+ #stick{width:18vh;height:18vh;left:4%;bottom:7%}
+ #fire{left:4%;top:12%;width:16vh;height:16vh}
+ #aim{right:15%;top:8%}
+ #jump{right:4%;top:8%}
+ #reload{right:4%;top:38%}
+ #switch{right:15%;top:39%}
+ #prone{right:26%;top:39%}
+ #med{right:4%;bottom:7%}
+ #cmd{right:15%;bottom:6%}
+ #crouch{right:26%;bottom:7%}
+ #log{top:78px;font-size:10px}
+ #cross{font-size:20px}
+}
+</style>
+</head>
+
+<body>
+<canvas id="game"></canvas>
+
+<div id="hud">
+ <div id="top">
+  <div class="panel" id="status">
+   <b id="teamName">ESQUADRÃO</b><br>
+   Vida: <span id="hp">100</span> | Colete: <span id="armor">50</span>
+   <div id="healthbar"><div id="healthfill"></div></div>
+   Munição: <span id="ammo">12/60</span><br>
+   Integrantes vivos: <span id="members">4</span>
+  </div>
+  <div class="panel" id="mission">
+   <b>OPERAÇÃO FAVELA V2</b><br>
+   Dificuldade: <b style="color:#ff7777">HARD FIXO</b><br>
+   Sobreviva e proteja o esquadrão
+  </div>
+ </div>
+
+ <div id="cross">+</div>
+ <div id="log"></div>
+
+ <div id="bottom">
+  <div id="stick"><div id="knob"></div></div>
+  <div id="buttons">
+   <button class="hudbtn" id="fire">ATIRAR</button>
+   <button class="hudbtn" id="aim">MIRA</button>
+   <button class="hudbtn" id="reload">RECARGA</button>
+   <button class="hudbtn" id="med">KIT</button>
+   <button class="hudbtn" id="cmd">COMANDOS</button>
+   <button class="hudbtn" id="switch">TROCAR</button>
+   <button class="hudbtn" id="jump">PULAR</button>
+   <button class="hudbtn" id="crouch">AGACHAR</button>
+   <button class="hudbtn" id="prone">DEITAR</button>
+  </div>
+ </div>
+</div>
+
+<div id="commands">
+ <button data-cmd="follow">Acompanhar</button>
+ <button data-cmd="hold">Manter posição</button>
+ <button data-cmd="advance">Avançar</button>
+ <button data-cmd="regroup">Reagrupar</button>
+ <button data-cmd="protect">Proteger objetivo</button>
+ <button data-cmd="close">Fechar</button>
+</div>
+
+<div id="down">
+ <div class="panel">
+  <h2>PERSONAGEM INCAPACITADO</h2>
+  <p id="downtext">Aguardando atendimento médico...</p>
+  <b id="timer">22</b>
+  <p>Se não for socorrido, este personagem será perdido.</p>
+ </div>
+</div>
+
+<div id="menu">
+ <div class="card">
+  <h1>OPERAÇÃO FAVELA</h1>
+  <p>Protótipo FPS com HUD de quatro dedos, bots e sobrevivência por esquadrão.</p>
+  <b>Escolha seu lado</b>
+  <div class="choice">
+   <button id="police">POLICIAL</button>
+   <button id="rival">EQUIPE RIVAL</button>
+  </div>
+  <p class="small">Confrontos fictícios e offline contra bots.</p>
+  <b>Como jogar</b>
+  <p>Joystick esquerdo: andar. Arraste o lado direito: olhar. Use os botões para jogar. Dificuldade HARD fixa.</p>
+  <button id="start">INICIAR PARTIDA</button>
+  <p class="small">Protótipo 2.5D. Ainda não é um jogo 3D comercial.</p>
+ </div>
+</div>
+
+<script>
+(()=>{
+const canvas=document.getElementById('game');
+const ctx=canvas.getContext('2d');
+
+let W=innerWidth,H=innerHeight;
+let running=false,team='POLICIAL',player;
+let allies=[],enemies=[],items=[],map=[];
+let yaw=0,ammo=12,reserve=60;
+let reloading=false,command='follow',downTimer=0;
+let selected=0,last=0,fireHeld=false,aiming=false,gameOver=false;
+let stickX=0,stickY=0,stickActive=false,stickId=null;
+let lookId=null,lastX=0,lastY=0,crouched=false,prone=false;
+
+const $=id=>document.getElementById(id);
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const rand=(a,b)=>a+Math.random()*(b-a);
+
+function resize(){
+ W=canvas.width=Math.floor(innerWidth*devicePixelRatio);
+ H=canvas.height=Math.floor(innerHeight*devicePixelRatio);
+ canvas.style.width=innerWidth+'px';
+ canvas.style.height=innerHeight+'px';
+}
+addEventListener('resize',resize);
+addEventListener('orientationchange',()=>setTimeout(resize,250));
+resize();
+
+const MAP_W=18,MAP_H=18;
+
+function buildMap(){
+ map=Array.from({length:MAP_H},(_,y)=>
+  Array.from({length:MAP_W},(_,x)=>
+   (x===0||y===0||x===MAP_W-1||y===MAP_H-1)?1:0
+  )
+ );
+
+ for(let y=2;y<16;y+=4){
+  for(let x=2;x<16;x+=4){
+   for(let yy=y;yy<Math.min(y+2,16);yy++)
+    for(let xx=x;xx<Math.min(x+2,16);xx++)
+     map[yy][xx]=1;
+  }
+ }
+
+ for(let x=1;x<17;x++){
+  map[4][x]=0;
+  map[9][x]=0;
+  map[14][x]=0;
+ }
+
+ for(let y=1;y<17;y++){
+  map[y][4]=0;
+  map[y][9]=0;
+  map[y][14]=0;
+ }
+
+ [[2,2],[7,2],[12,2],[2,7],[7,7],[12,7],
+  [2,12],[7,12],[12,12],[16,6],[6,16]]
+  .forEach(([x,y])=>map[y][x]=1);
+}
+
+function clearAt(x,y){
+ return map[Math.floor(y)]?.[Math.floor(x)]===0;
+}
+
+function makeActor(x,y,isEnemy=false,index=0){
+ return {
+  x,y,hp:100,armor:25,alive:true,down:false,
+  downTime:0,medic:index===3,enemy:isEnemy,
+  fireCd:rand(.2,1),think:rand(.5,1.5),
+  strafe:Math.random()<.5?-1:1
+ };
+}
+
+function log(t){$('log').textContent=t}
+
+function startGame(){
+ buildMap();
+ player=makeActor(4.5,2.5,false,0);
+ allies=[
+  player,
+  makeActor(4.8,3.2,false,1),
+  makeActor(5.2,2.8,false,2),
+  makeActor(5.4,3.4,false,3)
+ ];
+
+ enemies=[
+  makeActor(15.5,15.5,true),
+  makeActor(15,14.5,true),
+  makeActor(14.5,15,true),
+  makeActor(12.5,12.5,true),
+  makeActor(9.5,15.5,true)
+ ];
+
+ items=[
+  {x:5.5,y:5.5,type:'med'},
+  {x:10.5,y:4.5,type:'armor'},
+  {x:13.5,y:9.5,type:'ammo'},
+  {x:5.5,y:13.5,type:'med'}
+ ];
+
+ ammo=12;
+ reserve=60;
+ running=true;
+ gameOver=false;
+ yaw=0;
+ selected=0;
+ command='follow';
+ $('menu').style.display='none';
+ $('down').style.display='none';
+ log('Partida iniciada. Dificuldade HARD.');
+ updateHud();
+}
+
+function updateHud(){
+ $('teamName').textContent=team+' • '+(player?.medic?'MÉDICO':'OPERADOR');
+ $('hp').textContent=Math.max(0,Math.ceil(player?.hp||0));
+ $('armor').textContent=Math.ceil(player?.armor||0);
+ $('ammo').textContent=ammo+'/'+reserve;
+ $('members').textContent=allies.filter(a=>a.alive).length;
+ $('healthfill').style.width=clamp(player?.hp||0,0,100)+'%';
+ $('mission').innerHTML='<b>OPERAÇÃO FAVELA — V2</b><br>Dificuldade: <b style="color:#ff7777">HARD FIXO</b><br>Comando: '+command.toUpperCase()+'<br><span class="small">Offline • esquadrões IA</span>';
+}
+
+function castRay(angle){
+ let dist=0,hitX=0,hitY=0;
+ while(dist<22){
+  dist+=.025;
+  let x=player.x+Math.cos(angle)*dist;
+  let y=player.y+Math.sin(angle)*dist;
+  if(map[Math.floor(y)]?.[Math.floor(x)]){
+   hitX=x;hitY=y;break;
+  }
+ }
+ return {dist,hitX,hitY};
+}
+
+function render(){
+ if(!running)return;
+
+ ctx.fillStyle='#8bb4c8';
+ ctx.fillRect(0,0,W,H/2);
+ ctx.fillStyle='#555044';
+ ctx.fillRect(0,H/2,W,H/2);
+
+ ctx.fillStyle='rgba(20,30,35,.35)';
+ ctx.fillRect(0,H/2-2,W,4);
+
+ const fov=aiming?Math.PI/3:Math.PI/2.45;
+ const cols=Math.ceil(W/3);
+ const cw=W/cols;
+ let zbuf=new Array(cols);
+
+ for(let i=0;i<cols;i++){
+  let a=yaw+(i/cols-.5)*fov;
+  let r=castRay(a);
+  let d=r.dist*Math.cos(a-yaw);
+  zbuf[i]=d;
+
+  let h=Math.min(H,H/(d*.78));
+  let top=(H-h)/2;
+  let shade=clamp(205-d*9,48,190);
+  let tone=Math.floor(shade*.82);
+
+  ctx.fillStyle=`rgb(${tone*.83},${tone*.79},${tone*.69})`;
+  ctx.fillRect(i*cw,top,cw+1,h);
+
+  if(d<11&&h>34){
+   ctx.fillStyle='rgba(25,31,34,.38)';
+   ctx.fillRect(i*cw,top+h*.18,cw+1,Math.max(2,h*.018));
+   ctx.fillRect(i*cw,top+h*.53,cw+1,Math.max(2,h*.018));
+
+   ctx.fillStyle=d<6?'rgba(34,54,59,.78)':'rgba(38,52,56,.62)';
+   ctx.fillRect(i*cw,top+h*.27,cw+1,Math.max(3,h*.12));
+  }
+
+  ctx.fillStyle='rgba(0,0,0,.16)';
+  ctx.fillRect(i*cw,top,cw+1,h);
+ }
+
+ for(let k=1;k<=9;k++){
+  let yy=H/2+(H/2)*(k/10);
+  ctx.fillStyle=`rgba(22,24,22,${.035+k*.006})`;
+  ctx.fillRect(0,yy,W,Math.max(1,H*.0018));
+ }
+
+ let actors=[...enemies,...allies.filter(a=>a!==player&&a.alive)];
+ actors.sort((a,b)=>dist2(b)-dist2(a));
+
+ for(const a of actors){
+  if(!a.alive)continue;
+  let dx=a.x-player.x,dy=a.y-player.y;
+  let d=Math.hypot(dx,dy);
+  let ang=Math.atan2(dy,dx)-yaw;
+
+  while(ang>Math.PI)ang-=Math.PI*2;
+  while(ang< -Math.PI)ang+=Math.PI*2;
+
+  if(Math.abs(ang)>fov*.65||d<.2)continue;
+
+  let sx=W/2+Math.tan(ang)/Math.tan(fov/2)*W/2;
+  let idx=clamp(Math.floor(sx/cw),0,cols-1);
+  if(d>zbuf[idx]+.2)continue;
+
+  let size=clamp(H/(d*.9),8,H*.65);
+  let sy=H/2+size*.1;
+
+  ctx.fillStyle=a.enemy?'#9c3c36':(a.medic?'#e6e6d2':'#3f8d77');
+  ctx.fillRect(sx-size*.22,sy-size*.75,size*.44,size*.75);
+
+  ctx.fillStyle='#d8b69b';
+  ctx.beginPath();
+  ctx.arc(sx,sy-size*.83,size*.16,0,Math.PI*2);
+  ctx.fill();
+
+  ctx.fillStyle='#111';
+  ctx.fillRect(sx-size*.2,sy-size*.98,size*.4,Math.max(2,size*.06));
+ }
+
+ ctx.fillStyle='#172027';
+ ctx.fillRect(W*.68,H*.78,W*.22,H*.22);
+ ctx.fillStyle='#4b555b';
+ ctx.fillRect(W*.75,H*.73,W*.12,H*.13);
+
+ for(const it of items){
+  let dx=it.x-player.x,dy=it.y-player.y;
+  let d=Math.hypot(dx,dy);
+  let ang=Math.atan2(dy,dx)-yaw;
+  if(Math.abs(ang)<fov/2&&d<5){
+   let sx=W/2+Math.tan(ang)/Math.tan(fov/2)*W/2;
+   ctx.fillStyle='#f3d35c';
+   ctx.fillText(it.type==='med'?'＋':it.type==='armor'?'◆':'▣',sx,H/2+30,40);
+  }
+ }
+}
+
+function dist2(a){
+ return (a.x-player.x)**2+(a.y-player.y)**2;
+}
+
+function moveActor(a,dx,dy){
+ let nx=a.x+dx,ny=a.y+dy;
+ if(clearAt(nx,a.y))a.x=nx;
+ if(clearAt(a.x,ny))a.y=ny;
+}
+
+function lineOfSight(a,b){
+ let d=Math.hypot(b.x-a.x,b.y-a.y);
+ let n=Math.ceil(d*10);
+ for(let i=1;i<n;i++){
+  let x=a.x+(b.x-a.x)*i/n;
+  let y=a.y+(b.y-a.y)*i/n;
+  if(map[Math.floor(y)]?.[Math.floor(x)])return false;
+ }
+ return true;
+}
+
+function damage(a,n){
+ if(!a.alive||a.down)return;
+ let absorbed=Math.min(a.armor,n*.55);
+ a.armor-=absorbed;
+ a.hp-=n-absorbed;
+ if(a.hp<=0)knockDown(a);
+}
+
+function knockDown(a){
+ a.hp=0;
+ a.down=true;
+ a.downTime=18;
+ if(a===player){
+  downTimer=22;
+  $('down').style.display='flex';
+  $('downtext').textContent='O médico do esquadrão tentará chegar até você.';
+  log('Você caiu! Aguarde atendimento.');
+ }else{
+  log('Um integrante foi incapacitado.');
+ }
+}
+
+function revive(a){
+ a.down=false;
+ a.hp=70;
+ if(a===player){
+  $('down').style.display='none';
+  log('Atendimento concluído. Você voltou com 70 de vida.');
+ }
+ updateHud();
+}
+
+function eliminatePlayer(){
+ player.alive=false;
+ player.down=false;
+ $('down').style.display='none';
+
+ let next=allies.find(a=>a.alive&&!a.down&&a!==player);
+
+ if(next){
+  player=next;
+  player.isPlayer=true;
+  selected=allies.indexOf(next);
+  log('Personagem perdido. Você assumiu outro integrante.');
+ }else{
+  gameOver=true;
+  log('Esquadrão eliminado. Fim da partida.');
+  $('down').style.display='flex';
+  $('downtext').textContent='Seu esquadrão foi eliminado. Recarregue a página para iniciar outra partida.';
+ }
+ updateHud();
+}
+
+function shoot(){
+ if(!running||player.down||reloading)return;
+ if(ammo<=0){
+  fireHeld=false;
+  log('Sem munição. Recarregue.');
+  return;
+ }
+
+ ammo--;
+ fireHeld=false;
+ let target=null,best=.12;
+
+ for(const e of enemies){
+  if(!e.alive)continue;
+  let dx=e.x-player.x,dy=e.y-player.y;
+  let d=Math.hypot(dx,dy);
+  let ang=Math.atan2(dy,dx)-yaw;
+
+  while(ang>Math.PI)ang-=Math.PI*2;
+  while(ang< -Math.PI)ang+=Math.PI*2;
+
+  if(Math.abs(ang)<best&&d<12&&lineOfSight(player,e)){
+   best=Math.abs(ang);
+   target=e;
+  }
+ }
+
+ if(target){
+  target.hp-=34;
+  if(target.hp<=0)target.alive=false;
+  log('Disparo acertou um adversário.');
+ }else log('Disparo efetuado.');
+
+ updateHud();
+}
+
+function reload(){
+ if(reloading||ammo===12||reserve<=0)return;
+ reloading=true;
+ log('Recarregando...');
+ setTimeout(()=>{
+  let n=Math.min(12-ammo,reserve);
+  ammo+=n;
+  reserve-=n;
+  reloading=false;
+  updateHud();
+ },1100);
+}
+
+function useMed(){
+ if(player.down)return;
+ if(player.hp<100){
+  player.hp=clamp(player.hp+40,0,100);
+  log('Kit médico usado. +40 vida.');
+ }else log('Sua vida já está completa.');
+ updateHud();
+}
+
+function switchPlayer(){
+ let candidates=allies.filter(a=>a.alive&&!a.down);
+ if(candidates.length>1){
+  let idx=candidates.indexOf(player);
+  player=candidates[(idx+1)%candidates.length];
+  selected=allies.indexOf(player);
+  log('Você assumiu outro integrante vivo.');
+  updateHud();
+ }
+}
+
+function update(dt){
+ if(!running||gameOver)return;
+
+ if(player.down){
+  downTimer-=dt;
+  $('timer').textContent=Math.max(0,Math.ceil(downTimer));
+
+  const medic=allies.find(a=>a.medic&&a.alive&&!a.down);
+
+  if(medic){
+   let dx=player.x-medic.x;
+   let dy=player.y-medic.y;
+   let d=Math.hypot(dx,dy);
+
+   if(d>1.05){
+    moveActor(medic,dx/d*dt*1.65,dy/d*dt*1.65);
+   }else{
+    medic.healProgress=(medic.healProgress||0)+dt;
+    $('downtext').textContent='Médico prestando atendimento...';
+    if(medic.healProgress>=4.5){
+     medic.healProgress=0;
+     revive(player);
+     return;
+    }
+   }
+  }else{
+   $('downtext').textContent='Médico indisponível. Sem atendimento, personagem será perdido.';
+  }
+
+  if(downTimer<=0)eliminatePlayer();
+  updateHud();
+  return;
+ }
+
+ const m=Math.hypot(stickX,stickY);
+
+ if(m>.08){
+  let f=stickY/m,side=stickX/m;
+  let speed=(prone?.85:crouched?1.45:2.65)*dt;
+  moveActor(player,
+   (Math.cos(yaw)*f-Math.sin(yaw)*side)*speed,
+   (Math.sin(yaw)*f+Math.cos(yaw)*side)*speed
+  );
+ }
+
+ allies.forEach((a,i)=>{
+  if(a===player||!a.alive||a.down)return;
+
+  if(a.medic){
+   const wounded=allies.find(v=>v.down&&v.alive);
+   if(wounded){
+    let dx=wounded.x-a.x,dy=wounded.y-a.y,d=Math.hypot(dx,dy);
+    if(d>1){
+     moveActor(a,dx/d*dt*1.55,dy/d*dt*1.55);
+    }else{
+     a.healProgress=(a.healProgress||0)+dt;
+     if(a.healProgress>4){
+      a.healProgress=0;
+      wounded.down=false;
+      wounded.hp=65;
+      wounded.downTime=0;
+      log('Médico socorreu um integrante.');
+     }
+    }
+    return;
+   }
+  }
+
+  if(command==='hold')return;
+
+  let tx=player.x+Math.cos(yaw+i*1.7)*1.25;
+  let ty=player.y+Math.sin(yaw+i*1.7)*1.25;
+
+  if(command==='advance'||command==='protect'){
+   tx=player.x+Math.cos(yaw)*2.1+Math.cos(i*2)*.7;
+   ty=player.y+Math.sin(yaw)*2.1+Math.sin(i*2)*.7;
+  }
+
+  let dx=tx-a.x,dy=ty-a.y,d=Math.hypot(dx,dy);
+  if(d>.55)moveActor(a,dx/d*dt*1.45,dy/d*dt*1.45);
+
+  const foe=enemies.find(e=>
+   e.alive&&!e.down&&Math.hypot(e.x-a.x,e.y-a.y)<6&&lineOfSight(a,e)
+  );
+
+  if(foe&&Math.random()<dt*.85){
+   foe.hp-=rand(5,10);
+   if(foe.hp<=0){
+    foe.alive=false;
+    log('Adversário neutralizado pela equipe.');
+   }
+  }
+ });
+
+ enemies.forEach(e=>{
+  if(!e.alive||e.down)return;
+
+  e.fireCd-=dt;
+  e.think-=dt;
+
+  let dx=player.x-e.x,dy=player.y-e.y;
+  let d=Math.hypot(dx,dy);
+
+  if(e.think<=0){
+   e.strafe=Math.random()<.5?-1:1;
+   e.think=rand(.7,1.6);
+  }
+
+  if(d>2.8){
+   let nx=dx/(d||1),ny=dy/(d||1);
+   let sx=-ny*e.strafe,sy=nx*e.strafe;
+   let speed=dt*(d>7?1.05:.72);
+
+   if(clearAt(e.x+nx*speed+sx*speed*.35,e.y+ny*speed+sy*speed*.35)){
+    moveActor(e,(nx+sx*.35)*speed,(ny+sy*.35)*speed);
+   }else{
+    moveActor(e,sx*speed,sy*speed);
+   }
+  }else if(d<1.7){
+   moveActor(e,-dx/(d||1)*dt*.7,-dy/(d||1)*dt*.7);
+  }
+
+  if(d<9&&e.fireCd<=0&&lineOfSight(e,player)){
+   damage(player,rand(8,15));
+   e.fireCd=rand(.48,.82);
+  }
+
+  const ally=allies.find(a=>
+   a.alive&&!a.down&&Math.hypot(a.x-e.x,a.y-e.y)<5
+  );
+
+  if(ally&&e.fireCd<=0&&lineOfSight(e,ally)){
+   damage(ally,rand(5,9));
+   e.fireCd=rand(.7,1.1);
+  }
+ });
+
+ allies.forEach(a=>{
+  if(a!==player&&a.alive&&a.down){
+   a.downTime=(a.downTime||18)-dt;
+   if(a.downTime<=0){
+    a.alive=false;
+    a.down=false;
+    log('Um integrante foi perdido.');
+   }
+  }
+ });
+
+ items=items.filter(it=>{
+  if(Math.hypot(it.x-player.x,it.y-player.y)<.72){
+   if(it.type==='med'){
+    player.hp=clamp(player.hp+35,0,100);
+    log('Suprimento médico coletado.');
+   }
+   if(it.type==='armor'){
+    player.armor=clamp(player.armor+35,0,100);
+    log('Proteção coletada.');
+   }
+   if(it.type==='ammo'){
+    reserve+=24;
+    log('Munição coletada.');
+   }
+   return false;
+  }
+  return true;
+ });
+
+ updateHud();
+}
+
+// Controles de toque
+const stick=$('stick');
+const knob=$('knob');
+
+stick.addEventListener('pointerdown',e=>{
+ stickActive=true;
+ stickId=e.pointerId;
+ stick.setPointerCapture(e.pointerId);
+ moveStick(e);
+});
+
+stick.addEventListener('pointermove',e=>{
+ if(stickActive&&e.pointerId===stickId)moveStick(e);
+});
+
+function moveStick(e){
+ let r=stick.getBoundingClientRect();
+ let dx=e.clientX-(r.left+r.width/2);
+ let dy=e.clientY-(r.top+r.height/2);
+ let max=43,d=Math.hypot(dx,dy);
+
+ if(d>max){dx=dx/d*max;dy=dy/d*max;}
+
+ stickX=dx/max;
+ stickY=dy/max;
+ knob.style.transform=`translate(${dx}px,${dy}px)`;
+}
+
+function endStick(){
+ stickActive=false;
+ stickX=stickY=0;
+ knob.style.transform='translate(0,0)';
+}
+
+stick.addEventListener('pointerup',endStick);
+stick.addEventListener('pointercancel',endStick);
+
+canvas.addEventListener('pointerdown',e=>{
+ if(e.clientX>innerWidth*.42){
+  lookId=e.pointerId;
+  lastX=e.clientX;
+  lastY=e.clientY;
+  canvas.setPointerCapture(e.pointerId);
+ }
+});
+
+canvas.addEventListener('pointermove',e=>{
+ if(e.pointerId===lookId){
+  yaw+=(e.clientX-lastX)*.006;
+  lastX=e.clientX;
+  lastY=e.clientY;
+ }
+});
+
+canvas.addEventListener('pointerup',e=>{
+ if(e.pointerId===lookId)lookId=null;
+});
+
+$('fire').addEventListener('pointerdown',e=>{
+ e.preventDefault();
+ fireHeld=true;
+ shoot();
+});
+$('fire').addEventListener('pointerup',()=>fireHeld=false);
+$('fire').addEventListener('pointercancel',()=>fireHeld=false);
+
+$('reload').onclick=reload;
+$('med').onclick=useMed;
+$('switch').onclick=switchPlayer;
+
+$('aim').onclick=()=>{
+ aiming=!aiming;
+ $('aim').textContent=aiming?'SAIR MIRA':'MIRA';
+ $('aim').classList.toggle('active',aiming);
+};
+
+$('jump').onclick=()=>log('Salto!');
+$('crouch').onclick=()=>{
+ crouched=!crouched;
+ if(crouched)prone=false;
+ $('crouch').classList.toggle('active',crouched);
+ $('prone').classList.remove('active');
+ log(crouched?'Agachado':'Em pé');
+};
+
+$('prone').onclick=()=>{
+ prone=!prone;
+ if(prone)crouched=false;
+ $('prone').classList.toggle('active',prone);
+ $('crouch').classList.remove('active');
+ log(prone?'Deitado':'Em pé');
+};
+
+$('cmd').onclick=()=>{$('commands').style.display='grid'};
+
+document.querySelectorAll('#commands button').forEach(b=>{
+ b.onclick=()=>{
+  if(b.dataset.cmd==='close'){
+   $('commands').style.display='none';
+   return;
+  }
+  command=b.dataset.cmd;
+  $('commands').style.display='none';
+  log('Comando definido: '+b.textContent);
+ };
+});
+
+$('police').onclick=()=>{
+ team='POLICIAL';
+ $('police').style.background='#176b50';
+ $('rival').style.background='';
+};
+
+$('rival').onclick=()=>{
+ team='EQUIPE RIVAL';
+ $('rival').style.background='#7c3b36';
+ $('police').style.background='';
+};
+
+$('start').onclick=startGame;
+
+function loop(t){
+ let dt=Math.min(.05,(t-last)/1000||0);
+ last=t;
+ update(dt);
+ render();
+ requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+
+})();
+</script>
+</body>
+</html>
